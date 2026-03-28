@@ -1,25 +1,7 @@
-# Python 缓存
 __pycache__/
 *.pyc
-*.pyo
-
-# IDE 配置
 .vscode/
 .idea/
-*.swp
-
-# 临时测试文件（根据你的情况选择）
 不同符号表.txt
 调用.txt
-
-# 注意：调用三元式.py 如果是冗余的，也忽略
-# 调用三元式.py
-
-# 日志和临时文件
-*.log
-*.tmp
-.DS_Store
-
-# 输出文件（如果有）
-output/
-*.out
+调用三元式.py

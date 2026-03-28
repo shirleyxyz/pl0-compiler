@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>PL/0 编译器系统（界面）</title>
+<style>
+:root{
+  --bg:#f5f5f5; --panel:#fff; --border:#1a1a1a;
+  --primary:#7c3aed; --primary-light:#f3e8ff; --primary-mute:#6d28d9;
+  --secondary:#2563eb; --secondary-light:#eff6ff; --accent:#06b6d4;
+  --text:#121212; --muted:#555; --shadow:0 6px 0 #1a1a1a; --shadow-hover:0 10px 0 #000;
+  --transition-base:all .3s cubic-bezier(.8,0,.2,1);
+  --transition-fast:all .15s ease-in-out;
+  --transition-slow:all .6s cubic-bezier(.7,0,.3,1);
+}
+
+*{box-sizing:border-box;font-family:"Roboto Mono","Consolas","Microsoft YaHei",monospace;margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text); height:100vh; overflow:hidden;
+  background-image:linear-gradient(45deg,#e0e0e0 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e0e0e0 75%);
+  background-size:25px 25px;
+}
+
+/* Header */
+header{
+  height:72px; padding:0 40px; background:var(--panel); border-bottom:3px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+  box-shadow:var(--shadow); position:relative; z-index:10; transition:var(--transition-base);
+}
+header:hover{background:var(--primary-light); border-bottom-color:var(--primary); box-shadow:0 8px 0 var(--primary-mute); transform:translateY(-2px)}
+header h1{font-size:20px; font-weight:700; color:var(--primary); text-transform:uppercase; display:flex; align-items:center; gap:12px; transition:var(--transition-fast)}
+header:hover h1{color:var(--secondary)}
+header h1::before{
+  content:""; width:16px; height:16px; background:var(--primary); border:2px solid var(--border);
+  transition:var(--transition-slow);
+}
+header:hover h1::before{background:var(--accent); transform:rotate(90deg); border-color:var(--secondary)}
+header .icon-wrapper{display:flex; align-items:center; color:var(--muted); transition:var(--transition-fast)}
+header:hover .icon-wrapper{color:var(--secondary); transform:translateX(8px)}
+header .icon-wrapper svg{width:24px;height:24px;fill:currentColor}
+
+/* Layout */
+main{
+  display:grid;
+  grid-template-columns:380px 1fr;
+  grid-template-rows:1fr 72px;
+  height:calc(100vh - 72px);
+}
+
+/* Source Panel */
+.source{
+  background:var(--panel); border-right:3px solid var(--border);
+  display:flex; flex-direction:column; transition:var(--transition-base);
+  min-width:340px;
+}
+.source:hover{border-right-color:var(--primary); background:var(--secondary-light); transform:translateX(1px)}
+.source h2{
+  padding:16px 18px; font-size:14px; font-weight:700; letter-spacing:2px; text-transform:uppercase;
+  border-bottom:3px solid var(--border); background:var(--primary-light); transition:var(--transition-fast);
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+}
+.source:hover h2{background:var(--secondary); color:var(--panel); border-bottom-color:var(--secondary)}
+.source .toolbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.btn{
+  border:2px solid var(--border); background:var(--panel); color:var(--text);
+  padding:6px 10px; cursor:pointer; transition:var(--transition-fast); text-transform:uppercase; font-size:12px;
+  box-shadow:0 4px 0 var(--border);
+}
+.btn:hover{background:var(--primary-light); color:var(--primary); transform:translateY(-1px)}
+.btn:active{transform:translateY(2px); box-shadow:0 2px 0 var(--border)}
+.btn.primary{background:var(--primary); color:#fff}
+.btn.primary:hover{background:var(--primary-mute); color:#fff}
+.btn.warn{background:var(--secondary); color:#fff}
+.btn.warn:hover{background:#1d4ed8; color:#fff}
+
+textarea{
+  flex:1; border:none; padding:16px; resize:none; outline:none; background:#fafafa;
+  font-size:13px; line-height:1.75; color:var(--text); transition:var(--transition-base);
+  border-left:4px solid transparent;
+}
+textarea:focus{
+  background:var(--panel); border-left:4px solid var(--accent);
+  box-shadow:inset 0 0 0 2px var(--border), 0 0 0 4px rgba(6,182,212,.3);
+  color:var(--secondary); transform:scale(1.006);
+}
+
+/* Content */
+.content{padding:22px 26px; height:100%; overflow:hidden}
+.panel{
+  height:100%;
+  background:var(--panel);
+  border:3px solid var(--border);
+  padding:22px;
+  /* 关键：flex 列布局，面板内部可滚动不遮挡底部 tabs */
+  display:none;
+  flex-direction:column;
+  box-shadow:var(--shadow);
+  transition:var(--transition-slow);
+  opacity:0;
+  transform:translateY(15px) scale(.97) skewY(1deg);
+  overflow:hidden;
+  position:relative;
+  z-index:1;
+}
+.panel.active{display:flex; opacity:1; transform:translateY(0) scale(1) skewY(0)}
+.panel:hover{box-shadow:var(--shadow-hover); border-color:var(--primary); background:var(--primary-light); transform:translateY(-2px) skewY(-.5deg)}
+.panel h3{
+  margin:0 0 14px; font-size:18px; font-weight:700; color:var(--primary);
+  text-transform:uppercase; letter-spacing:1px; display:flex; align-items:center; gap:12px; transition:var(--transition-fast);
+}
+.panel:hover h3{color:var(--secondary)}
+.panel h3::after{content:""; flex:1; max-width:180px; height:3px; background:var(--border); transition:var(--transition-base)}
+.panel:hover h3::after{background:var(--accent); max-width:260px; height:4px}
+
+.kv{
+  display:grid; grid-template-columns:120px 1fr; gap:10px 12px;
+  padding:12px; border:2px solid var(--border); background:#fafafa; margin-bottom:14px;
+}
+.kv .k{color:var(--muted); font-weight:700; text-transform:uppercase; font-size:12px}
+.kv .v{font-size:12px; color:var(--text); word-break:break-word}
+.badge{display:inline-block; padding:2px 8px; border:2px solid var(--border); background:var(--panel); font-size:12px}
+.badge.ok{background:var(--primary-light); color:var(--primary)}
+.badge.err{background:#fee2e2; color:#991b1b}
+.badge.run{background:#fffbeb; color:#92400e}
+
+pre{
+  background:#fafafa;
+  border:2px solid var(--border);
+  padding:14px;
+  flex:1;
+  min-height:0;
+  height:auto;
+  overflow:auto;
+  font-size:13px;
+  line-height:1.7;
+  transition:var(--transition-fast);
+  color:var(--text);
+}
+pre:hover{border-color:var(--secondary); box-shadow:inset 0 0 0 1px var(--border), 0 0 0 3px rgba(37,99,235,.2); background:#fff; color:var(--secondary)}
+pre::-webkit-scrollbar{width:8px;height:8px}
+pre::-webkit-scrollbar-track{background:#fafafa;border:1px solid var(--border)}
+pre::-webkit-scrollbar-thumb{background:var(--border)}
+pre::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
+/* Menu (Tab Bar) */
+.menu{
+  grid-column:span 2;
+  background:var(--panel);
+  border-top:3px solid var(--border);
+  display:flex; align-items:center; justify-content:flex-start; gap:10px;
+  padding:0 18px;
+  box-shadow:0 -6px 0 #1a1a1a;
+  transition:var(--transition-base);
+  overflow:auto;
+  position:sticky;
+  bottom:0;
+  z-index:999;
+}
+.menu:hover{background:var(--secondary-light); border-top-color:var(--secondary)}
+.menu button{
+  background:none; border:none; font-size:13px; color:var(--muted);
+  cursor:pointer; position:relative; transition:var(--transition-fast);
+  display:flex; align-items:center; gap:8px; padding:10px 14px; font-weight:600; text-transform:uppercase;
+  white-space:nowrap;
+}
+.menu button:hover{color:var(--primary); background:var(--primary-light); box-shadow:inset 0 0 0 2px var(--border); transform:scale(1.05) translateY(-1px)}
+.menu button.active{color:var(--primary); background:var(--primary-light); box-shadow:inset 0 0 0 2px var(--border)}
+.menu button.active::after{
+  content:""; position:absolute; left:12px; right:12px; bottom:-8px; height:3px; background:var(--primary); transition:var(--transition-fast)
+}
+.menu button.active:hover::after{background:var(--accent); height:5px; left:10px; right:10px}
+
+/* Helpers */
+.split{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px;
+  flex:1;
+  min-height:0;
+}
+.split pre{height:100%; min-height:0}
+
+.notice{
+  border:2px dashed var(--border);
+  padding:12px; background:#fff;
+  font-size:12px; color:var(--muted);
+}
+input[type="text"]{
+  border:2px solid var(--border); padding:6px 8px; font-size:12px; outline:none;
+  background:#fff; min-width:220px;
+}
+input[type="text"]:focus{box-shadow:0 0 0 4px rgba(6,182,212,.25)}
+select{
+  border:2px solid var(--border);
+  padding:6px 8px;
+  font-size:12px;
+  outline:none;
+  background:#fff;
+  min-width:220px;
+}
+select:focus{box-shadow:0 0 0 4px rgba(6,182,212,.25)}
+
+
+/* CFG / DFG 图展示（左右两栏） */
+.graphTwoCol{
+  display:grid;
+  grid-template-columns: 1.35fr 0.65fr; /* 左图右 DOT */
+  gap:14px;
+  flex:1;
+  min-height:0;
+}
+
+.graphPane, .dotPane{
+  min-height:0;
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+.graphPane{
+  border:2px solid var(--border);
+  background:#fff;
+}
+
+.graphToolbar{
+  display:flex;
+  gap:8px;
+  align-items:center;
+  flex-wrap:wrap;
+  padding:8px 10px;
+  border-bottom:2px solid var(--border);
+  background:var(--primary-light);
+}
+
+.graphToolbar .btn{padding:5px 10px; font-size:12px;}
+
+.graph视图port{
+  flex:1;
+  min-height:0;
+  overflow:auto;          /* 允许平移查看细节 */
+  background:#fff;
+  padding:10px;
+}
+
+.graph视图port::-webkit-scrollbar{width:10px;height:10px}
+.graph视图port::-webkit-scrollbar-track{background:#fafafa;border:1px solid var(--border)}
+.graph视图port::-webkit-scrollbar-thumb{background:var(--border)}
+.graph视图port::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
+.graphBox{
+  position:relative;
+  min-width:100%;
+  min-height:100%;
+}
+
+.graphBox .zoomLayer{
+  transform-origin:0 0;
+  display:inline-block;
+  will-change:transform;
+}
+
+.dotPane{
+  border:2px dashed var(--border);
+  background:#fff;
+}
+
+.dotHeader{
+  padding:8px 10px;
+  border-bottom:2px solid var(--border);
+  background:#fafafa;
+  font-weight:700;
+  font-size:12px;
+  letter-spacing:2px;
+  text-transform:uppercase;
+}
+
+.dotPane pre.dotPre{
+  margin:0;
+  border:none;
+  box-shadow:none;
+  background:#fff;
+  color:var(--text);
+  overflow:auto;
+}
+
+@keyframes fadeInUpBrutal{from{opacity:0; transform:translateY(25px) skewY(2deg)} to{opacity:1; transform:translateY(0) skewY(0)}}
+header,.source,.menu{animation:fadeInUpBrutal .7s ease-out forwards}
+.source{animation-delay:.1s;opacity:0}
+.menu{animation-delay:.2s;opacity:0}
+.panel.active{animation:fadeInUpBrutal .6s ease-out forwards}
+
+
+
+/* 中文显示优化 */
+header h1, .source h2, .panel h3, .menu button, .kv .k { text-transform:none; letter-spacing:1px; }
+
+:root{
+  --radius:12px;
+}
+
+html{ -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+body{ text-rendering:optimizeLegibility; }
+
+header{ border-bottom-left-radius:var(--radius); border-bottom-right-radius:var(--radius); }
+.source{ border-top-right-radius:var(--radius); border-bottom-right-radius:var(--radius); }
+.panel{ border-radius:var(--radius); }
+.content{ padding:20px 24px; }
+
+header h1{ font-size:21px; }
+.source h2{ font-size:14px; }
+.panel h3{ font-size:18px; line-height:1.25; }
+
+/* 工具栏按钮 */
+.btn{
+  border-radius:10px;
+  padding:7px 11px;
+  line-height:1;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.btn:focus{ outline:none; box-shadow:0 0 0 4px rgba(6,182,212,.25), 0 4px 0 var(--border); }
+.btn:focus-visible{ outline:none; }
+
+/* Badge */
+.badge{ border-radius:999px; padding:3px 10px; }
+
+/* 输入控件：一致的圆角与焦点 */
+input[type="text"], select{
+  border-radius:10px;
+  height:32px;
+}
+input[type="text"]:focus, select:focus{
+  box-shadow:0 0 0 4px rgba(6,182,212,.25);
+}
+
+/* 编辑区 */
+textarea{
+  border-bottom-right-radius:var(--radius);
+  border-bottom-left-radius:var(--radius);
+  font-size:13px;
+  line-height:1.8;
+}
+textarea::selection{ background: rgba(124,58,237,.18); }
+
+/* 代码/输出区 */
+pre{
+  border-radius:12px;
+  tab-size:2;
+  white-space:pre;
+  overflow:auto;
+}
+pre:focus{ outline:none; box-shadow:0 0 0 4px rgba(6,182,212,.18); }
+
+.kv{
+  border-radius:12px;
+  padding:12px 14px;
+}
+.kv .k{ font-size:12px; }
+.kv .v{ font-size:12px; }
+
+/* Split：子面板加一点圆角（不改结构） */
+.split > div > pre{ border-radius:12px; }
+
+/* Tabs */
+.menu{
+  border-top-left-radius:var(--radius);
+  border-top-right-radius:var(--radius);
+}
+.menu button{
+  border-radius:12px;
+  padding:10px 14px;
+}
+.menu button:focus{ outline:none; box-shadow:inset 0 0 0 2px var(--border), 0 0 0 4px rgba(6,182,212,.18); }
+
+/* CFG/DFG */
+.graphPane{ border-radius:12px; }
+.dotPane{ border-radius:12px; }
+.graphToolbar{ border-top-left-radius:12px; border-top-right-radius:12px; }
+.dotHeader{ border-top-left-radius:12px; border-top-right-radius:12px; }
+.graph视图port{
+  /* 保持类名不变（你当前 JS 依赖这个选择器） */
+  border-bottom-left-radius:12px;
+  border-bottom-right-radius:12px;
+}
+.dotPane pre.dotPre{
+  border-bottom-left-radius:12px;
+  border-bottom-right-radius:12px;
+}
+
+/* 优化面板布局 */
+.optimization-grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  grid-template-rows: 1fr;
+  gap: 14px;
+  height: calc(100% - 60px);
+  min-height: 0;
+}
+
+.optimization-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.optimization-header {
+  padding: 8px 12px;
+  background: var(--primary-light);
+  border-bottom: 2px solid var(--border);
+  font-weight: bold;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.optimization-content {
+  flex: 1;
+  overflow: auto;
+  padding: 10px;
+  background: #fafafa;
+}
+
+.optimization-content pre {
+  margin: 0;
+  border: none;
+  background: transparent;
+  height: 100%;
+  padding: 0;
+}
+
+/* 小屏适配 */
+@media (max-width: 1024px){
+  main{ grid-template-columns: 1fr; grid-template-rows: 360px 1fr 72px; }
+  .menu{ grid-column:1; }
+  .source{ border-right:none; border-bottom:3px solid var(--border); min-width:unset; }
+  .content{ padding:16px; }
+  .graphTwoCol{ grid-template-columns: 1fr; }
+  .optimization-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}
+
+
+/* VM 输入：更紧凑（不影响左侧源代码编辑器） */
+#vm-stdin{
+  flex:none;
+  height:36px;
+  min-height:36px;
+  max-height:96px;
+  resize:vertical;
+  border:2px solid var(--border);
+  border-radius:10px;
+  padding:6px 10px;
+  background:#fff;
+  font-size:12px;
+  line-height:1.4;
+}
+#vm-stdin:focus{
+  outline:none;
+  box-shadow:0 0 0 4px rgba(6,182,212,.25);
+}
+
+</style>
+</head>
+<body>
+<header>
+<h1>PL/0 编译器系统</h1>
+<div class="icon-wrapper" title="UI for lexical/syntax/AST/symbols/IR">
+<svg aria-hidden="true" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+<path d="M18.36 19.78L16 17.41V18c0 .55-.45 1-1 1H9c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h2v-1H9c-.55 0-1-.45-1-1V7c0-.55.45-1 1-1h6c.55 0 1 .45 1 1v1.59l2.36 2.36c.39.39.39 1.02 0 1.41l-2.36 2.36c-.39.39-1.02.39-1.41 0s-.39-1.02 0-1.41L16.17 12l-1.93-1.93c-.39-.39-1.02-.39-1.41 0s-.39 1.02 0 1.41L13.83 13H11v-2h2v1h.17l-1.93 1.93c-.39.39-.39 1.02 0 1.41s1.02.39 1.41 0L16 14.41V16h-3v-2h5v2c0 .55-.45 1-1 1s-1-.45-1-1v-1.59l1.83 1.83c.39.39 1.02.39 1.41 0s.39-1.02 0-1.41L15.41 12l1.93-1.93c.39-.39.39-1.02 0-1.41s-1.02-.39-1.41 0L13 10.59V9H15V7H9v4h2v1H9V9h4v2c0 .55-.45 1-1 1s-1-.45-1-1V7c0-.55.45-1 1-1h4c.55 0 1 .45 1 1v1.59l-1.83 1.83c-.39.39-.39 1.02 0 1.41s1.02.39 1.41 0L18.36 18.37c.39.39.39 1.02 0 1.41z"></path>
+<rect height="2" rx="1" ry="1" width="16" x="4" y="18"></rect>
+</svg>
+</div>
+</header>
+<main>
+<!-- Source -->
+<section class="source">
+<h2>
+<span>源程序</span>
+<span class="toolbar">
+<button class="btn" id="btn-example">示例</button>
+<button class="btn" id="btn-clear">清空</button>
+<button class="btn" id="btn-import">导入</button>
+<button class="btn warn" id="btn-export">导出</button>
+<button class="btn primary" id="btn-run">编译</button>
+</span>
+</h2>
+<div style="padding:12px 16px; border-bottom:3px solid var(--border); background:#fff;">
+<div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+<span class="badge">接口</span>
+<input id="api-url" type="text" value="/api/compile"/>
+<span class="badge">模式</span>
+<span class="badge" id="mode-badge">auto</span>
+<span class="badge">状态</span>
+<span class="badge run" id="status-badge">空闲</span>
+</div>
+<div class="notice" style="margin-top:10px;">
+<b>系统功能</b><br/>
+        本 PL/0 编译器系统支持对源程序进行<b>词法分析</b>与<b>语法分析</b>，并构建<b>语法树（AST）</b>与<b>符号表</b>。<br/>
+        在此基础上，系统完成<b>语义分析</b>（含类型检查）与<b>四元式/三元式中间代码</b>生成，并输出<b>更新后的符号表</b>。<br/>
+        <b>优化功能</b>：支持局部优化、全局优化、循环优化等多种优化策略。<br/>
+        <b>目标代码生成</b>：支持虚拟机指令生成与内存分配布局展示。<br/>
+</div>
+</div>
+<input id="file-input" type="file" accept=".pl0,.txt,.pas" style="display:none"/>
+    <textarea id="src" spellcheck="false">
+program Sum;
+var n, i, s;
+begin
+  read(n);
+  i := 1;
+  s := 0;
+  while i &lt;= n do
+  begin
+    s := s + i;
+    i := i + 1
+  end;
+  write(s)
+end.
+</textarea>
+</section>
+<!-- Content -->
+<section class="content">
+<!-- 总览 / errors -->
+<div class="panel active" id="p-overview">
+<h3>总览 / 错误</h3>
+<div class="kv">
+<div class="k">词法分析</div><div class="v"><span class="badge" id="s-lex">—</span></div>
+<div class="k">语法分析</div><div class="v"><span class="badge" id="s-syn">—</span></div>
+<div class="k">前端</div><div class="v"><span class="badge" id="s-front">—</span></div>
+<div class="k">语义分析</div><div class="v"><span class="badge" id="s-sem">—</span></div>
+<div class="k">四元式</div><div class="v"><span class="badge" id="s-quads">—</span></div>
+<div class="k">三元式</div><div class="v"><span class="badge" id="s-triples">—</span></div>
+<div class="k">CFG</div><div class="v"><span class="badge" id="s-cfg">—</span></div>
+<div class="k">DFG</div><div class="v"><span class="badge" id="s-dfg">—</span></div>
+<div class="k">优化</div><div class="v"><span class="badge" id="s-opt">—</span></div>
+<div class="k">目标代码</div><div class="v"><span class="badge" id="s-target">—</span></div>
+<div class="k">内存分配</div><div class="v"><span class="badge" id="s-mem">—</span></div>
+</div>
+<pre id="out-errors">点击"编译"开始编译。</pre>
+</div>
+<!-- 词法分析 -->
+<div class="panel" id="p-lex">
+<h3>词法分析（单词符号）</h3>
+<pre id="out-lex"></pre>
+</div>
+
+<!-- 语法分析 (Grammar Trace) -->
+<div class="panel" id="p-syntax">
+  <h3>语法分析（推导过程）</h3>
+  <pre id="out-syntax"></pre>
+</div>
+
+<!-- 语法树 (frontend) -->
+<div class="panel" id="p-ast">
+<h3>语法树（AST）（前端一趟扫描）</h3>
+<pre id="out-ast"></pre>
+</div>
+<!-- Symbol tables -->
+<div class="panel" id="p-sym">
+<h3>符号表（语义分析前 / 后）</h3>
+<div class="split">
+<div>
+<div class="badge" style="margin-bottom:8px;">Before semantic</div>
+<pre id="out-sym-before"></pre>
+</div>
+<div>
+<div class="badge" style="margin-bottom:8px;">After semantic</div>
+<pre id="out-sym-after"></pre>
+</div>
+</div>
+</div>
+<!-- IR (Quad / Triple) -->
+<div class="panel" id="p-ir">
+<h3>中间代码（IR）</h3>
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+<span class="badge">中间代码类型</span>
+<select id="ir-kind">
+<option selected="" value="quad">四元式 (Quadruples)</option>
+<option value="triple">三元式 (Triples)</option>
+</select>
+</div>
+<pre id="out-ir-quads"></pre>
+<pre id="out-ir-triples" style="display:none;"></pre>
+</div>
+<div class="panel" id="p-cfg">
+<h3>控制流图 CFG（四元式）</h3>
+<div class="notice" style="margin-bottom:10px;">
+  说明：左侧显示图形（支持 Fit/缩放/拖动滚动），右侧显示 DOT 文本。
+</div>
+
+<div class="graphTwoCol">
+  <div class="graphPane">
+    <div class="graphToolbar">
+      <span class="badge">视图</span>
+      <button class="btn" data-zoom="fit" data-target="cfg-svg">Fit</button>
+      <button class="btn" data-zoom="reset" data-target="cfg-svg">100%</button>
+      <button class="btn" data-zoom="in" data-target="cfg-svg">+</button>
+      <button class="btn" data-zoom="out" data-target="cfg-svg">-</button>
+      <span class="badge" id="cfg-zoom-label">—</span>
+    </div>
+    <div class="graph视图port">
+      <div class="graphBox" id="cfg-svg" data-zoom="1"></div>
+    </div>
+  </div>
+
+  <div class="dotPane">
+    <div class="dotHeader">DOT 文本</div>
+    <pre id="out-cfg-dot" class="dotPre"></pre>
+  </div>
+</div>
+</div>
+
+<div class="panel" id="p-dfg">
+<h3>数据流图 DFG（四元式）</h3>
+<div class="notice" style="margin-bottom:10px;">
+  说明：左侧显示图形（支持 Fit/缩放/拖动滚动），右侧显示 DOT 文本。
+</div>
+
+<div class="graphTwoCol">
+  <div class="graphPane">
+    <div class="graphToolbar">
+      <span class="badge">视图</span>
+      <button class="btn" data-zoom="fit" data-target="dfg-svg">Fit</button>
+<button class="btn" data-zoom="reset" data-target="dfg-svg">100%</button>
+      <button class="btn" data-zoom="in" data-target="dfg-svg">+</button>
+      <button class="btn" data-zoom="out" data-target="dfg-svg">-</button>
+      <span class="badge" id="dfg-zoom-label">—</span>
+    </div>
+    <div class="graph视图port">
+      <div class="graphBox" id="dfg-svg" data-zoom="1"></div>
+    </div>
+  </div>
+
+  <div class="dotPane">
+    <div class="dotHeader">DOT 文本</div>
+    <pre id="out-dfg-dot" class="dotPre"></pre>
+  </div>
+</div>
+</div>
+
+<div class="panel" id="p-opt">
+<h3>优化（四元式优化）</h3>
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+<span class="badge">优化模式</span>
+<select id="opt-mode">
+<option selected="" value="none">无优化</option>
+<option value="local">局部优化</option>
+<option value="global">全局优化</option>
+<option value="loop">循环优化</option>
+<option value="all">全部优化</option>
+</select>
+<span class="badge">优化统计</span>
+<span class="badge" id="opt-stats">0 处优化</span>
+</div>
+
+<div class="optimization-grid">
+  <!-- 左：优化日志 -->
+  <div class="optimization-section">
+    <div class="optimization-header">
+      <span class="badge">优化日志</span>
+    </div>
+    <div class="optimization-content">
+      <pre id="out-opt-log">无优化日志</pre>
+    </div>
+  </div>
+
+  <!-- 右：优化后的四元式 -->
+  <div class="optimization-section">
+    <div class="optimization-header">
+      <span class="badge">优化后四元式</span>
+    </div>
+    <div class="optimization-content">
+      <pre id="out-opt-quads">无优化后四元式</pre>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- 目标代码面板 -->
+<div class="panel" id="p-target">
+<h3>目标代码生成</h3>
+<div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+<span class="badge">生成状态</span>
+<span class="badge" id="target-status">—</span>
+<span class="badge">指令数量</span>
+<span class="badge" id="target-instructions">—</span>
+</div>
+
+<div class="split">
+  <!-- 左栏：生成过程信息 -->
+  <div>
+    <div style="margin-bottom:10px;">
+      <div class="badge" style="margin-bottom:8px;">变量地址信息</div>
+      <pre id="out-var-address" style="height:150px; overflow:auto;"></pre>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <div class="badge" style="margin-bottom:8px;">跳转映射</div>
+      <pre id="out-jump-mapping" style="height:150px; overflow:auto;"></pre>
+    </div>
+
+    <div>
+      <div class="badge" style="margin-bottom:8px;">翻译日志</div>
+      <pre id="out-translation-log" style="height:220px; overflow:auto;"></pre>
+    </div>
+  </div>
+
+  <!-- 右栏：生成的目标代码 -->
+  <div>
+    <div style="margin-bottom:10px;">
+      <div class="badge" style="margin-bottom:8px;">目标代码</div>
+      <pre id="out-target-code" style="height:607px; overflow:auto;"></pre>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- 内存分配面板 -->
+<div class="panel" id="p-mem">
+<h3>内存分配与执行</h3>
+<div style="display:flex; gap:15px; align-items:center; margin-top:15px; margin-bottom:15px; flex-wrap:wrap;">
+<span class="badge">执行状态</span>
+<span class="badge" id="exec-status">—</span>
+<span class="badge">执行指令数</span>
+<span class="badge" id="exec-instructions">—</span>
+<span class="badge">程序输出</span>
+<span class="badge" id="exec-output">—</span>
+</div>
+
+<div class="split">
+  <!-- 左栏：内存分配信息 -->
+  <div>
+    <div style="margin-bottom:10px;">
+      <div class="badge" style="margin-bottom:8px;">程序入口信息</div>
+      <pre id="out-program-entry" style="height:100px; overflow:auto;"></pre>
+    </div>
+
+    <div>
+      <div class="badge" style="margin-bottom:8px;">内存布局信息</div>
+      <pre id="out-memory-layout" style="height:365px; overflow:auto;"></pre>
+    </div>
+  </div>
+
+  <!-- 右栏：执行日志 -->
+  <div>
+    <div style="margin-bottom:10px;">
+      <div class="badge" style="margin-bottom:8px;">执行日志（前50条）</div>
+      <pre id="out-execution-log" style="height:510px; overflow:auto;"></pre>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- 解释程序执行（VM）面板 -->
+<div class="panel" id="p-vm">
+<h3>解释程序执行（VM）</h3>
+
+<div class="notice" style="margin-top:10px; margin-bottom:10px;">
+  说明：若程序包含 <b>read</b>，请在下方输入整数作为 stdin（支持空格 / 换行 / 逗号分隔），然后点击“运行 VM”。<br/>
+  VM 会基于<b>优化后的四元式</b>生成的目标代码执行，并返回输出与执行日志。
+</div>
+
+<div style="display:flex; gap:15px; align-items:center; margin-top:10px; margin-bottom:10px; flex-wrap:wrap;">
+  <span class="badge">状态</span>
+  <span class="badge" id="vm-status">—</span>
+  <span class="badge">执行指令数</span>
+  <span class="badge" id="vm-instr-count">—</span>
+  <span class="badge">输出</span>
+  <span class="badge" id="vm-output-badge">—</span>
+  <button class="btn primary" id="btn-vm-run">运行 VM</button>
+</div>
+
+<div class="split">
+  <div>
+    <div class="badge" style="margin-bottom:8px;">输入（stdin）</div>
+    <textarea id="vm-stdin" spellcheck="false" rows="1" placeholder="例如：10 20 30 或 10,20,30"></textarea>
+
+    <div style="margin-top:10px;">
+      <div class="badge" style="margin-bottom:8px;">程序输出</div>
+      <pre id="out-vm-output" style="height:140px; overflow:auto;"></pre>
+    </div>
+  </div>
+
+  <div>
+    <div class="badge" style="margin-bottom:8px;">执行日志（完整）</div>
+    <pre id="out-vm-trace" style="height:430px; overflow:auto;"></pre>
+  </div>
+</div>
+</div>
+
+</section>
+<!-- Menu -->
+<nav class="menu" id="tabs">
+<button class="active" data-tab="overview">总览</button>
+<button data-tab="lex">词法分析</button>
+<button data-tab="syntax">语法分析</button>
+<button data-tab="ast">语法树</button>
+<button data-tab="sym">符号表</button>
+<button data-tab="ir">中间代码（四元式/三元式）</button>
+<button data-tab="cfg">CFG</button>
+<button data-tab="dfg">DFG</button>
+<button data-tab="opt">优化</button>
+<button data-tab="target">目标代码</button>
+<button data-tab="mem">内存分配</button>
+<button data-tab="vm">解释执行（VM）</button>
+</nav>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/viz.js@2.1.2/viz.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/viz.js@2.1.2/full.render.js"></script>
+<script>
+
+/* Tab switch */
+function showTab(name, btn){
+  document.querySelectorAll(".panel").forEach(p => { p.classList.remove("active"); void p.offsetWidth; });
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.remove("active"));
+  const p = document.getElementById("p-" + name);
+  if(p) p.classList.add("active");
+  // 切到 CFG/DFG 时自动 Fit 一次
+  if(name==="cfg"){ const el = document.getElementById("cfg-svg"); if(el) requestAnimationFrame(()=>fitZoom(el)); }
+  if(name==="dfg"){ const el = document.getElementById("dfg-svg"); if(el) requestAnimationFrame(()=>fitZoom(el)); }
+}
+document.querySelectorAll("#tabs button").forEach(b=>{
+  b.addEventListener("click", ()=> showTab(b.dataset.tab, b));
+});
+
+/* Utilities */
+const $ = (sel)=>document.querySelector(sel);
+
+function setBadge(sel, state, text){
+  const el = $(sel);
+  if(!el) return;
+  el.classList.remove("ok","err","run");
+  el.classList.add(state);
+  el.textContent = text;
+}
+function stringifyErrors(errs){
+  if(!errs || !errs.length) return "";
+  return errs.map(e => (typeof e === "string" ? e : JSON.stringify(e))).join("\n");
+}
+
+/* Graph zoom helpers (CFG/DFG) */
+function getZoomLayer(boxEl){
+  return boxEl ? boxEl.querySelector(".zoomLayer") : null;
+}
+function setZoomLabel(boxEl, scale){
+  if(!boxEl || !boxEl.id) return;
+  const labelId = boxEl.id.replace("-svg","-zoom-label");
+  const lab = document.getElementById(labelId);
+  if(lab) lab.textContent = Math.round(scale * 100) + "%";
+}
+function setZoom(boxEl, scale){
+  const layer = getZoomLayer(boxEl);
+  if(!layer) { setZoomLabel(boxEl, 1); return; }
+  const s = Math.max(0.1, Math.min(5, scale));
+  layer.style.transform = `scale(${s})`;
+  boxEl.dataset.zoom = String(s);
+  setZoomLabel(boxEl, s);
+}
+function fitZoom(boxEl){
+  const layer = getZoomLayer(boxEl);
+  if(!layer) { setZoomLabel(boxEl, 1); return; }
+  const svg = layer.querySelector("svg");
+  const viewport = boxEl.closest(".graph视图port");
+  if(!svg || !viewport) { setZoomLabel(boxEl, 1); return; }
+
+  // 先回到 1，确保测量正确
+  layer.style.transform = "scale(1)";
+  let w = 0, h = 0;
+
+  try{
+    const vb = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal : null;
+    if(vb && vb.width && vb.height){ w = vb.width; h = vb.height; }
+  }catch(_){}
+
+  if(!w || !h){
+    try{
+      const bb = svg.getBBox();
+      w = bb.width; h = bb.height;
+    }catch(_){}
+  }
+
+  if(!w || !h){
+    const r = svg.getBoundingClientRect();
+    w = r.width; h = r.height;
+  }
+
+  const vw = Math.max(10, viewport.clientWidth - 6);
+  const vh = Math.max(10, viewport.clientHeight - 6);
+  const s = Math.max(0.1, Math.min(5, Math.min(vw / w, vh / h)));
+  setZoom(boxEl, s);
+
+  viewport.scrollLeft = 0;
+  viewport.scrollTop = 0;
+}
+function bumpZoom(boxEl, dir){
+  const cur = parseFloat(boxEl.dataset.zoom || "1") || 1;
+  const next = dir > 0 ? cur * 1.15 : cur / 1.15;
+  setZoom(boxEl, next);
+}
+function bindGraphZoomButtons(){
+  document.querySelectorAll("[data-zoom][data-target]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const targetId = btn.getAttribute("data-target");
+      const action = btn.getAttribute("data-zoom");
+      const boxEl = targetId ? document.getElementById(targetId) : null;
+      if(!boxEl) return;
+      if(action === "fit") fitZoom(boxEl);
+      else if(action === "reset") setZoom(boxEl, 1);
+      else if(action === "in") bumpZoom(boxEl, +1);
+      else if(action === "out") bumpZoom(boxEl, -1);
+    });
+  });
+}
+
+
+/* CFG/DFG DOT 渲染（Viz.js） */
+async function renderDot(dot, boxEl, dotPreEl){
+  if(dotPreEl) dotPreEl.textContent = dot || "（无 DOT 输出）";
+  if(!boxEl){ return; }
+
+  boxEl.innerHTML = "";
+  if(!dot){
+    boxEl.textContent = "（无图）";
+    setZoomLabel(boxEl, 1);
+    return;
+  }
+  // 如果没有加载 Viz.js，则只展示 DOT 文本
+  if(typeof Viz === "undefined"){
+    boxEl.textContent = "Viz.js 未加载，已回退为 DOT 文本（见右侧 DOT 文本）。";
+    setZoomLabel(boxEl, 1);
+    return;
+  }
+  try{
+    const viz = new Viz();
+    const svg = await viz.renderString(dot);
+    // 用 zoomLayer 包一层，便于缩放/适配
+    boxEl.innerHTML = '<div class="zoomLayer">' + svg + '</div>';
+    // 默认先 Fit，保证一眼能看到全貌
+    requestAnimationFrame(()=> fitZoom(boxEl));
+  }catch(e){
+    boxEl.textContent = "渲染失败，已回退为 DOT 文本（见右侧 DOT 文本）。\n" + String(e);
+    setZoomLabel(boxEl, 1);
+  }
+}
+
+/* Compile call
+   Priority:
+   1) pywebview api: window.pywebview.api.compile(source)
+   2) fetch POST to api-url */
+async function compileSource(source, optimizeMode){
+  // 1) pywebview / eel style bridge
+  if(window.pywebview && window.pywebview.api && typeof window.pywebview.api.compile === "function"){
+    $("#mode-badge").textContent = "pywebview";
+    return await window.pywebview.api.compile(source, optimizeMode);
+  }
+  // 2) fetch
+  $("#mode-badge").textContent = "fetch";
+  const url = ($("#api-url").value || "").trim() || "/api/compile";
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({source: source, optimize_mode: optimizeMode})
+  });
+  if(!resp.ok){
+    const t = await resp.text().catch(()=> "");
+    throw new Error("HTTP " + resp.status + " " + resp.statusText + (t ? ("\n" + t) : ""));
+  }
+  return await resp.json();
+}
+
+/* Fill UI from result JSON */
+function fillFromResult(data, keepCurrentTab = false){
+  // reset outputs
+  $("#out-lex").textContent = "";
+  if($("#out-syntax")) $("#out-syntax").textContent = "";
+  $("#out-ast").textContent = "";
+  $("#out-sym-before").textContent = "";
+  $("#out-sym-after").textContent = "";
+  $("#out-ir-quads").textContent = "";
+  $("#out-ir-triples").textContent = "";
+  $("#out-errors").textContent = "";
+  if($("#out-cfg-dot")) $("#out-cfg-dot").textContent = "";
+  if($("#out-dfg-dot")) $("#out-dfg-dot").textContent = "";
+  $("#out-opt-log").textContent = "";
+  $("#out-opt-quads").textContent = "";
+
+  // 目标代码相关重置
+  $("#out-var-address").textContent = "";
+  $("#out-jump-mapping").textContent = "";
+  $("#out-translation-log").textContent = "";
+  $("#out-target-code").textContent = "";
+
+  // 内存分配相关重置
+  $("#out-program-entry").textContent = "";
+  $("#out-memory-layout").textContent = "";
+  $("#out-execution-log").textContent = "";
+
+  const cfgBox = $("#cfg-svg"); if(cfgBox) cfgBox.innerHTML = "";
+  const dfgBox = $("#dfg-svg"); if(dfgBox) dfgBox.innerHTML = "";
+
+  const stages = (data && data.stages) ? data.stages : {};
+  const lex = stages.lex || {};
+  const syn = stages.syntax || {};
+  const front = stages.frontend || {};
+  const sem = stages.semantic || {};
+
+  // status badges
+  setBadge("#s-lex", lex.ok ? "ok" : "err", lex.ok ? "OK" : "ERROR");
+  setBadge("#s-syn", syn.ok ? "ok" : "err", syn.ok ? "OK" : "ERROR");
+  setBadge("#s-front", front.ok ? "ok" : "err", front.ok ? "OK" : "ERROR");
+  setBadge("#s-sem", sem.ok ? "ok" : "err", sem.ok ? "OK" : "ERROR");
+
+  setBadge("#s-quads", sem.quads_text ? "ok" : "err", sem.quads_text ? "READY" : "—");
+  setBadge("#s-triples", sem.triples_text ? "ok" : "err", sem.triples_text ? "READY" : "—");
+  setBadge("#s-cfg", sem.cfg_dot ? "ok" : "err", sem.cfg_dot ? "READY" : "—");
+  setBadge("#s-dfg", sem.dfg_dot ? "ok" : "err", sem.dfg_dot ? "READY" : "—");
+  setBadge("#s-opt", sem.opt_log && sem.opt_log.length > 0 ? "ok" : "run",
+    sem.opt_log && sem.opt_log.length > 0 ? "APPLIED" : "—");
+
+  // stage outputs
+  $("#out-lex").textContent = lex.tokens_text || "(no tokens_text)";
+  if($("#out-syntax")) $("#out-syntax").textContent = syn.trace_text || "(no syntax trace)";
+  $("#out-ast").textContent = front.ast_text || "(no ast_text)";
+  $("#out-sym-before").textContent = front.symtab_before_text || "(no symtab_before_text)";
+  $("#out-sym-after").textContent = sem.symtab_after_text || "(no symtab_after_text)";
+
+  // 显示四元式（可能包含优化后的）
+  $("#out-ir-quads").textContent = sem.optimized_quads || sem.quads_text || "(no quads_text)";
+  $("#out-ir-triples").textContent = sem.triples_text || "(no triples_text)";
+
+  // 优化面板
+  if(sem.opt_log && Array.isArray(sem.opt_log)){
+    const optLog = sem.opt_log.join("\n");
+    $("#out-opt-log").textContent = optLog || "无优化日志";
+
+    // 显示优化后的四元式（只显示四元式列表，不显示优化信息头）
+    let optimizedQuadsText = sem.optimized_quads || sem.quads_text || "(no optimized quads)";
+    // 移除优化信息头，只显示四元式
+    const lines = optimizedQuadsText.split('\n');
+    const quadsStartIndex = lines.findIndex(line => line.includes('(PROC_BEGIN') || line.includes('0000:'));
+    if (quadsStartIndex !== -1) {
+      optimizedQuadsText = lines.slice(quadsStartIndex).join('\n');
+    }
+    $("#out-opt-quads").textContent = optimizedQuadsText;
+
+    // 更新优化统计
+    if(sem.optimization_stats){
+      const stats = sem.optimization_stats;
+      const total = stats.optimized_count || 0;
+      const original = stats.original_count || 0;
+      const final = stats.final_count || 0;
+      $("#opt-stats").textContent = `${total} 处优化 (${original} → ${final})`;
+    } else {
+      $("#opt-stats").textContent = sem.opt_log.length > 0 ? "优化已应用" : "无优化";
+    }
+  } else {
+    $("#out-opt-log").textContent = "无优化日志";
+    $("#out-opt-quads").textContent = "无优化后四元式";
+    $("#opt-stats").textContent = "无优化";
+  }
+
+  // 同步优化模式显示
+  if(sem.optimization_mode){
+    $("#opt-mode").value = sem.optimization_mode;
+  }
+
+  // CFG/DFG（仅四元式语义生成器产生）
+  const cfgDot = sem.cfg_dot || "";
+  const dfgDot = sem.dfg_dot || "";
+  if($("#out-cfg-dot")) $("#out-cfg-dot").textContent = cfgDot || "(no cfg_dot)";
+  if($("#out-dfg-dot")) $("#out-dfg-dot").textContent = dfgDot || "(no dfg_dot)";
+  // 异步渲染 SVG（Viz.js）
+  renderDot(cfgDot, $("#cfg-svg"), $("#out-cfg-dot"));
+  renderDot(dfgDot, $("#dfg-svg"), $("#out-dfg-dot"));
+
+  // 目标代码显示
+  if(sem.target_code){
+    const targetCode = sem.target_code || "";
+    $("#out-target-code").textContent = targetCode;
+
+    // 计算指令数量
+    const lines = targetCode.split('\n');
+    const instructionCount = lines.filter(line => {
+        const trimmed = line.trim();
+        return trimmed && !trimmed.startsWith(';') && !trimmed.includes('程序输出');
+    }).length;
+
+    setBadge("#target-status", "ok", "已生成");
+    $("#target-instructions").textContent = instructionCount + " 条";
+    setBadge("#s-target", "ok", "READY");
+
+    // 变量地址信息（优先使用后端真实映射）
+    if(sem.var_addresses){
+        $("#out-var-address").textContent = String(sem.var_addresses).trim() || "(无变量地址信息)";
+    }else{
+        // 回退：从目标代码解析
+        extractAndDisplayVarAddress(targetCode);
+    }
+
+    // 跳转映射信息（优先使用后端真实映射）
+    if(sem.jump_mapping){
+        $("#out-jump-mapping").textContent = String(sem.jump_mapping).trim() || "(无跳转映射信息)";
+    }else{
+        // 回退：从目标代码解析
+        extractAndDisplayJumpMapping(targetCode);
+    }
+
+    // 显示翻译日志（优先使用后端真实日志）
+    if(sem.translation_log){
+        $("#out-translation-log").textContent = String(sem.translation_log).trim() || "(无翻译日志)";
+    }else{
+        // 回退：前端模拟
+        displayTranslationLog(targetCode);
+    }
+  } else {
+    $("#out-target-code").textContent = "(无目标代码)";
+    setBadge("#target-status", "err", "未生成");
+    $("#target-instructions").textContent = "—";
+    $("#out-var-address").textContent = "(无变量地址信息)";
+    $("#out-jump-mapping").textContent = "(无跳转映射信息)";
+    $("#out-translation-log").textContent = "(无翻译日志)";
+    setBadge("#s-target", "err", "—");
+  }
+
+  // 内存分配显示
+  if(sem.memory_layout){
+    const memoryLayout = sem.memory_layout || "";
+    $("#out-memory-layout").textContent = memoryLayout;
+
+    // 提取程序入口信息（优先后端布局文本中的“过程入口点:”段落）
+    extractAndDisplayProgramEntry(memoryLayout);
+
+    // 指令总数
+    const instrMatch = memoryLayout.match(/指令总数:\s*(\d+)/);
+    if(instrMatch){
+        $("#exec-instructions").textContent = instrMatch[1] + " 条";
+    }else{
+        $("#exec-instructions").textContent = "—";
+    }
+
+    // VM 运行结果（优先后端提供）
+    if(sem.vm_status === "ok"){
+        setBadge("#exec-status", "ok", "已执行");
+        const outArr = Array.isArray(sem.vm_output) ? sem.vm_output : [];
+        $("#exec-output").textContent = outArr.length ? outArr.join(", ") : "（无输出）";
+
+        // 执行日志：优先使用后端 trace
+        if(sem.vm_trace){
+            $("#out-execution-log").textContent = String(sem.vm_trace);
+        }else{
+            displayExecutionLog(sem.target_code, memoryLayout);
+        }
+    }else if(sem.vm_status === "needs_input"){
+        setBadge("#exec-status", "run", "待输入");
+        $("#exec-output").textContent = "—";
+        $("#out-execution-log").textContent = "程序包含 read，请到【解释执行（VM）】页输入数据后运行。";
+    }else if(sem.vm_status === "error"){
+        setBadge("#exec-status", "err", "执行错误");
+        $("#exec-output").textContent = "—";
+        $("#out-execution-log").textContent = sem.vm_trace ? String(sem.vm_trace) : "(无执行日志)";
+    }else{
+        setBadge("#exec-status", "ok", "就绪");
+        $("#exec-output").textContent = "—";
+        $("#out-execution-log").textContent = "尚未执行（可在【解释执行（VM）】页运行）。";
+    }
+
+    setBadge("#s-mem", "ok", "READY");
+  } else {
+    $("#out-memory-layout").textContent = "(无内存布局信息)";
+    $("#out-program-entry").textContent = "(无程序入口信息)";
+    $("#out-execution-log").textContent = "(无执行日志)";
+    setBadge("#exec-status", "err", "未就绪");
+    $("#exec-instructions").textContent = "—";
+    $("#exec-output").textContent = "—";
+    setBadge("#s-mem", "err", "—");
+  }
+
+  // VM 面板同步（编译后若后端已自动执行/需要输入，会在这里提示）
+  if($("#out-vm-trace")){
+    if(sem.vm_status === "ok"){
+      setBadge("#vm-status", "ok", "完成");
+      const outArr = Array.isArray(sem.vm_output) ? sem.vm_output : [];
+      $("#vm-output-badge").textContent = outArr.length ? outArr.join(", ") : "（无输出）";
+      $("#out-vm-output").textContent = outArr.length ? outArr.map(x=>String(x)).join("\n") : "（无输出）";
+      if(sem.vm_instruction_count != null){
+        $("#vm-instr-count").textContent = String(sem.vm_instruction_count) + " 条";
+      }else{
+        $("#vm-instr-count").textContent = "—";
+      }
+      $("#out-vm-trace").textContent = sem.vm_trace || "(无执行日志)";
+    }else if(sem.vm_status === "needs_input"){
+      setBadge("#vm-status", "run", "待输入");
+      $("#vm-instr-count").textContent = "—";
+      $("#vm-output-badge").textContent = "—";
+      $("#out-vm-output").textContent = "";
+      $("#out-vm-trace").textContent = "程序包含 read，请输入 stdin 后点击“运行 VM”。";
+    }else{
+      // not run / error 等：保持为空
+    }
+  }
+
+
+  // errors
+  const errs = [];
+  if(lex.errors && lex.errors.length) errs.push("== LEX ==\n" + stringifyErrors(lex.errors));
+  if(syn.errors && syn.errors.length) errs.push("== SYNTAX ==\n" + stringifyErrors(syn.errors));
+  if(front.errors && front.errors.length) errs.push("== FRONTEND ==\n" + stringifyErrors(front.errors));
+  if(sem.errors && sem.errors.length) errs.push("== SEMANTIC ==\n" + stringifyErrors(sem.errors));
+  $("#out-errors").textContent = errs.length ? errs.join("\n\n") : "无错误。";
+
+  // remember last result for IR toggle
+  window.__lastCompile = data || {};
+  applyIRKind();
+}
+
+/* 辅助函数：提取并显示变量地址信息 */
+function extractAndDisplayVarAddress(targetCode) {
+    const lines = targetCode.split('\n');
+    const varAddresses = [];
+
+    // 从目标代码中提取变量地址信息
+    lines.forEach(line => {
+        if(line.includes('@L')) {
+            // 查找变量地址信息
+            const varMatch = line.match(/(\w+@L\d+)/);
+            if(varMatch) {
+                varAddresses.push(varMatch[1]);
+            }
+        } else if(line.includes('STO') || line.includes('LOD')) {
+            // 从指令中提取变量信息
+            const stoMatch = line.match(/STO.*;\s*存储到\s+(\w+)/);
+            const lodMatch = line.match(/LOD.*;\s*加载\s+(\w+)/);
+            if(stoMatch) varAddresses.push(stoMatch[1]);
+            if(lodMatch) varAddresses.push(lodMatch[1]);
+        }
+    });
+
+    const uniqueAddresses = [...new Set(varAddresses)];
+    $("#out-var-address").textContent = uniqueAddresses.length > 0
+        ? uniqueAddresses.map(addr => `  ${addr}`).join('\n')
+        : "(未找到变量地址信息)";
+}
+
+/* 辅助函数：提取并显示跳转映射信息 */
+function extractAndDisplayJumpMapping(targetCode) {
+    const lines = targetCode.split('\n');
+    const jumps = [];
+
+    lines.forEach((line, index) => {
+        if(line.includes('JMP') || line.includes('JPC')) {
+            const jumpMatch = line.match(/跳转到.*(\d+)/);
+            if(jumpMatch) {
+                jumps.push(`  指令 ${index.toString().padStart(4, '0')} -> 目标 ${jumpMatch[1]}`);
+            }
+        }
+    });
+
+    $("#out-jump-mapping").textContent = jumps.length > 0
+        ? jumps.join('\n')
+        : "(无跳转映射信息)";
+}
+
+/* 辅助函数：显示翻译日志 */
+function displayTranslationLog(targetCode) {
+    const lines = targetCode.split('\n');
+    const logs = [];
+    let translationCount = 0;
+
+    lines.forEach(line => {
+        if(line.includes('翻译四元式') || line.includes('生成目标代码')) {
+            logs.push(`  [${++translationCount}] ${line.trim()}`);
+        }
+    });
+
+    $("#out-translation-log").textContent = logs.length > 0
+        ? logs.slice(0, 10).join('\n') + (logs.length > 10 ? `\n  ... (共 ${logs.length} 条)` : '')
+        : "(无翻译日志)";
+}
+
+/* 辅助函数：提取并显示程序入口信息 */
+function extractAndDisplayProgramEntry(memoryLayout) {
+    const lines = memoryLayout.split('\n');
+    const entries = [];
+
+    // 查找过程入口点
+    let inProcSection = false;
+    lines.forEach(line => {
+        if(line.includes('过程入口点:')) {
+            inProcSection = true;
+        } else if(inProcSection && line.includes(':')) {
+            entries.push(line.trim());
+        } else if(line.trim() === '') {
+            inProcSection = false;
+        }
+    });
+
+    $("#out-program-entry").textContent = entries.length > 0
+        ? entries.join('\n')
+        : "(无程序入口信息)";
+}
+
+/* 辅助函数：显示执行日志 */
+function displayExecutionLog(targetCode, memoryLayout) {
+    const lines = targetCode ? targetCode.split('\n') : [];
+    const execLogs = [];
+
+    // 模拟执行日志
+    if(lines.length > 0) {
+        execLogs.push("  模拟执行日志:");
+        execLogs.push("  ---------------");
+
+        // 显示前50条指令的模拟执行
+        const instructions = lines.filter(line => {
+            const trimmed = line.trim();
+            return trimmed && !trimmed.startsWith(';') && !trimmed.includes('程序输出');
+        }).slice(0, 50);
+
+        instructions.forEach((instr, index) => {
+            const opMatch = instr.match(/^\d+:\s+([A-Z]{3})/);
+            if(opMatch) {
+                execLogs.push(`  ${index.toString().padStart(3, '0')}: ${opMatch[1]} 操作`);
+            }
+        });
+
+        execLogs.push(`  ... 共 ${lines.length} 条指令`);
+    } else {
+        execLogs.push("  无执行日志可用");
+    }
+
+    $("#out-execution-log").textContent = execLogs.join('\n');
+}
+
+/* IR toggle */
+function applyIRKind(){
+  const sel = $("#ir-kind");
+  if(!sel) return;
+  const kind = sel.value || "quad";
+  const quads = $("#out-ir-quads");
+  const triples = $("#out-ir-triples");
+  if(!quads || !triples) return;
+
+  if(kind === "triple"){
+    quads.style.display = "none";
+    triples.style.display = "block";
+  }else{
+    quads.style.display = "block";
+    triples.style.display = "none";
+  }
+}
+
+/* Button functions */
+const EXAMPLE_SRC = `program Sum;
+var n, i, s;
+begin
+  read(n);
+  i := 1;
+  s := 0;
+  while i <= n do
+  begin
+    s := s + i;
+    i := i + 1
+  end;
+  write(s)
+end.`;
+
+let isCompiling = false;
+let lastSource = "";
+let lastOptimizeMode = "none";
+
+function doCompile(keepCurrentTab = false){
+  if(isCompiling) {
+    console.log("正在编译中，请稍候...");
+    return;
+  }
+
+  const src = $("#src").value || "";
+  const optMode = $("#opt-mode").value || "none";
+
+  // 检查是否有源代码
+  if(src.trim().length === 0) {
+    $("#out-errors").textContent = "错误：源代码为空。请先输入PL/0源代码。";
+    setBadge("#status-badge", "err", "无代码");
+    return;
+  }
+
+  // 如果源代码和优化模式都没变化，则不需要重新编译
+  if(src === lastSource && optMode === lastOptimizeMode && window.__lastCompile) {
+    console.log("源代码和优化模式未变化，使用缓存结果");
+    return;
+  }
+
+  lastSource = src;
+  lastOptimizeMode = optMode;
+
+  setBadge("#status-badge", "run", "编译中...");
+  isCompiling = true;
+
+  // 如果不是保持当前标签页，切回总览
+  if(!keepCurrentTab) {
+    const overviewBtn = document.querySelector('#tabs button[data-tab="overview"]');
+    showTab("overview", overviewBtn);
+  }
+
+  compileSource(src, optMode).then(data => {
+    fillFromResult(data, keepCurrentTab);
+    setBadge("#status-badge", data && data.ok ? "ok" : "err", data && data.ok ? "完成" : "错误");
+    isCompiling = false;
+  }).catch(e => {
+    // 网络/HTTP 错误：直接输出到错误面板
+    setBadge("#status-badge", "err", "错误");
+    setBadge("#s-lex","err","—"); setBadge("#s-syn","err","—"); setBadge("#s-front","err","—"); setBadge("#s-sem","err","—");
+    $("#out-errors").textContent = String(e && e.message ? e.message : e);
+    isCompiling = false;
+  });
+}
+
+function doClear(){
+  $("#src").value = "";
+  lastSource = "";
+  lastOptimizeMode = "none";
+
+  // 清空所有显示
+  $("#out-lex").textContent = "";
+  if($("#out-syntax")) $("#out-syntax").textContent = "";
+  $("#out-ast").textContent = "";
+  $("#out-sym-before").textContent = "";
+  $("#out-sym-after").textContent = "";
+  $("#out-ir-quads").textContent = "";
+  $("#out-ir-triples").textContent = "";
+  $("#out-errors").textContent = "已清空源代码。请输入代码并点击\"编译\"按钮。";
+  if($("#out-cfg-dot")) $("#out-cfg-dot").textContent = "";
+  if($("#out-dfg-dot")) $("#out-dfg-dot").textContent = "";
+  $("#out-opt-log").textContent = "";
+  $("#out-opt-quads").textContent = "";
+
+  // 清空目标代码相关显示
+  $("#out-var-address").textContent = "";
+  $("#out-jump-mapping").textContent = "";
+  $("#out-translation-log").textContent = "";
+  $("#out-target-code").textContent = "";
+
+  // 清空内存分配相关显示
+  $("#out-program-entry").textContent = "";
+  $("#out-memory-layout").textContent = "";
+  $("#out-execution-log").textContent = "";
+
+  // 清空 VM 面板显示
+  if($("#vm-stdin")) $("#vm-stdin").value = "";
+  if($("#out-vm-output")) $("#out-vm-output").textContent = "";
+  if($("#out-vm-trace")) $("#out-vm-trace").textContent = "";
+
+  // 清空图表
+  const cfgBox = $("#cfg-svg"); if(cfgBox) cfgBox.innerHTML = "";
+  const dfgBox = $("#dfg-svg"); if(dfgBox) dfgBox.innerHTML = "";
+
+  // 重置状态徽章
+  setBadge("#s-lex", "run", "—");
+  setBadge("#s-syn", "run", "—");
+  setBadge("#s-front", "run", "—");
+  setBadge("#s-sem", "run", "—");
+  setBadge("#s-quads", "run", "—");
+  setBadge("#s-triples", "run", "—");
+  setBadge("#s-cfg", "run", "—");
+  setBadge("#s-dfg", "run", "—");
+  setBadge("#s-opt", "run", "—");
+  setBadge("#s-target", "run", "—");
+  setBadge("#s-mem", "run", "—");
+  setBadge("#status-badge", "run", "空闲");
+  setBadge("#target-status", "run", "—");
+  $("#target-instructions").textContent = "—";
+  setBadge("#exec-status", "run", "—");
+  $("#exec-instructions").textContent = "—";
+  $("#exec-output").textContent = "—";
+}
+
+function doExample(){
+  $("#src").value = EXAMPLE_SRC;
+  // 自动编译示例代码
+  setTimeout(() => doCompile(false), 100);
+}
+
+function doExport(){
+  const src = $("#src").value || "";
+  const blob = new Blob([src], {type:"text/plain;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "source.pl0";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 800);
+}
+
+function doImport(){
+  const fi = document.getElementById("file-input");
+  if(fi) fi.click();
+}
+
+function handleFileChosen(ev){
+  const file = ev && ev.target ? ev.target.files[0] : null;
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = typeof reader.result === "string" ? reader.result : "";
+    const ta = document.getElementById("src");
+    if(ta) ta.value = text;
+    setBadge("#status-badge", "run", "已导入");
+    const out = document.getElementById("out-errors");
+    if(out) out.textContent = "已从本地文件导入：" + file.name + "\n请点击\"编译\"按钮开始分析。";
+  };
+  reader.onerror = () => {
+    setBadge("#status-badge", "err", "导入失败")
+    const out = document.getElementById("out-errors");
+    if(out) out.textContent = "文件读取失败：" + file.name;
+  };
+  reader.readAsText(file, "utf-8");
+  ev.target.value = "";
+}
+
+/* Optimize mode auto-compile */
+function setupOptimizeModeAutoCompile(){
+  const optModeSelect = $("#opt-mode");
+  if(optModeSelect){
+    optModeSelect.addEventListener("change", () => {
+      // 优化模式改变时自动重新编译，但保持当前标签页
+      setTimeout(() => {
+        if($("#src").value.trim().length > 0) {
+          doCompile(true);
+        } else {
+          // 如果没有源代码，显示提示
+          const out = document.getElementById("out-errors");
+          if(out) out.textContent = "请先输入源代码，然后选择优化模式。";
+        }
+      }, 100);
+    });
+  }
+}
+
+/* Debounce function to prevent too many compilations */
+function debounce(func, wait) {
+  let timeout;
+  return function executedFunction(...args) {
+    const later = () => {
+      clearTimeout(timeout);
+      func(...args);
+    };
+    clearTimeout(timeout);
+    timeout = setTimeout(later, wait);
+  };
+}
+
+/* 设置目标代码面板的交互 */
+function setupTargetCodeInteractions() {
+  // 双击目标代码行可高亮
+  const targetCodePre = $("#out-target-code");
+  if(targetCodePre) {
+    targetCodePre.addEventListener("dblclick", () => {
+      targetCodePre.style.backgroundColor = targetCodePre.style.backgroundColor === "yellow"
+        ? ""
+        : "yellow";
+    });
+  }
+}
+
+/* 设置内存分配面板的交互 */
+function setupMemoryPanelInteractions() {
+  // 添加内存布局搜索功能
+  const memHeader = $("#p-mem h3");
+  if(memHeader) {
+    // 创建搜索容器
+    const searchContainer = document.createElement("div");
+    searchContainer.style.display = "flex";
+    searchContainer.style.gap = "5px"; /* 减小间距 */
+    searchContainer.style.alignItems = "center";
+    searchContainer.style.marginLeft = "10px";
+
+    // 创建搜索框
+    const searchInput = document.createElement("input");
+    searchInput.type = "text";
+    searchInput.placeholder = "搜索内存布局...";
+    searchInput.style.width = "180px"; /* 略微调整宽度 */
+    searchInput.style.marginLeft = "0"; /* 移除左边距，因为容器有间距 */
+
+    // 创建搜索按钮
+    const searchBtn = document.createElement("button");
+    searchBtn.className = "btn";
+    searchBtn.textContent = "搜索";
+    searchBtn.style.width = "60px"; /* 减小按钮宽度 */
+    searchBtn.style.padding = "4px 8px"; /* 调整内边距 */
+    searchBtn.style.fontSize = "11px"; /* 减小字体大小 */
+    searchBtn.style.marginLeft = "0"; /* 移除左边距 */
+
+    // 搜索功能
+    searchBtn.addEventListener("click", () => {
+      const searchTerm = searchInput.value.toLowerCase();
+      const layoutText = $("#out-memory-layout").textContent;
+      if(searchTerm && layoutText) {
+        const lines = layoutText.split('\n');
+        const highlighted = lines.map(line => {
+          if(line.toLowerCase().includes(searchTerm)) {
+            return `🔍 ${line}`;
+          }
+          return line;
+        }).join('\n');
+        $("#out-memory-layout").textContent = highlighted;
+      }
+    });
+
+    // 将搜索框和按钮添加到容器
+    searchContainer.appendChild(searchInput);
+    searchContainer.appendChild(searchBtn);
+
+    // 将搜索容器插入到标题后面
+    memHeader.parentNode.insertBefore(searchContainer, memHeader.nextSibling);
+  }
+}
+
+
+/* VM 执行（调用 /api/vm_run） */
+async function runVM(){
+  const src = $("#src").value || "";
+  const optMode = $("#opt-mode").value || "none";
+  const stdin = $("#vm-stdin") ? ($("#vm-stdin").value || "") : "";
+
+  if(src.trim().length === 0){
+    $("#out-vm-trace").textContent = "错误：源代码为空。";
+    setBadge("#vm-status", "err", "无代码");
+    return;
+  }
+
+  setBadge("#vm-status", "run", "运行中...");
+  $("#vm-instr-count").textContent = "—";
+  $("#vm-output-badge").textContent = "—";
+  $("#out-vm-output").textContent = "";
+  $("#out-vm-trace").textContent = "";
+
+  try{
+    const compileUrl = ($("#api-url").value || "").trim() || "/api/compile";
+    let vmUrl = "/api/vm_run";
+    // 若用户把 /api/compile 改成了完整 URL，则自动推导 /api/vm_run
+    if(compileUrl.includes("/api/compile")){
+      vmUrl = compileUrl.replace(/\/api\/compile\s*$/,"/api/vm_run");
+    }else if(compileUrl.startsWith("http://") || compileUrl.startsWith("https://")){
+      // 兜底：同域 /api/vm_run
+      vmUrl = compileUrl.replace(/\/+$/,"") + "/api/vm_run";
+    }
+
+    const resp = await fetch(vmUrl, {
+      method:"POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({source: src, optimize_mode: optMode, stdin: stdin})
+    });
+    const data = await resp.json();
+
+    if(!data || !data.ok){
+      const errs = (data && data.errors) ? data.errors.join("\n") : "VM 执行失败";
+      setBadge("#vm-status", "err", "失败");
+      $("#out-vm-trace").textContent = errs + (data && data.vm_trace ? ("\n\n" + data.vm_trace) : "");
+      return;
+    }
+
+    setBadge("#vm-status", "ok", "完成");
+    const outArr = Array.isArray(data.vm_output) ? data.vm_output : [];
+    $("#vm-output-badge").textContent = outArr.length ? outArr.join(", ") : "（无输出）";
+    $("#out-vm-output").textContent = outArr.length ? outArr.map(x=>String(x)).join("\n") : "（无输出）";
+    if(data.vm_instruction_count != null){
+      $("#vm-instr-count").textContent = String(data.vm_instruction_count) + " 条";
+    }else{
+      $("#vm-instr-count").textContent = "—";
+    }
+    $("#out-vm-trace").textContent = data.vm_trace || "(无执行日志)";
+
+    // 同步到“内存分配”面板（让用户不切页也能看到结果）
+    setBadge("#exec-status", "ok", "已执行");
+    $("#exec-output").textContent = outArr.length ? outArr.join(", ") : "（无输出）";
+    if(data.vm_instruction_count != null){
+      $("#exec-instructions").textContent = String(data.vm_instruction_count) + " 条";
+    }
+    if(data.vm_trace){
+      $("#out-execution-log").textContent = data.vm_trace;
+    }
+
+  }catch(e){
+    setBadge("#vm-status", "err", "失败");
+    $("#out-vm-trace").textContent = String(e && e.message ? e.message : e);
+  }
+}
+
+/* Init */
+document.addEventListener("DOMContentLoaded", () => {
+  // 绑定 CFG/DFG 缩放按钮（Fit / 100% / + / -）
+  bindGraphZoomButtons();
+
+  // IR 下拉监听
+  const irKindSel = $("#ir-kind");
+  if(irKindSel) irKindSel.addEventListener("change", applyIRKind);
+
+  // 优化模式自动编译设置
+  setupOptimizeModeAutoCompile();
+
+  // 绑定按钮
+  const btnRun = $("#btn-run");
+  if(btnRun) btnRun.addEventListener("click", () => doCompile(false)); // 点击编译按钮时切换到总览
+
+  const btnClear = $("#btn-clear");
+  if(btnClear) btnClear.addEventListener("click", doClear);
+
+  const btnExample = $("#btn-example");
+  if(btnExample) btnExample.addEventListener("click", doExample);
+
+  const btnExport = $("#btn-export");
+  if(btnExport) btnExport.addEventListener("click", doExport);
+
+  const btnImport = $("#btn-import");
+  if(btnImport) btnImport.addEventListener("click", doImport);
+
+  const fileInput = $("#file-input");
+  if(fileInput) fileInput.addEventListener("change", handleFileChosen);
+
+  // 绑定 VM 运行按钮
+  const btnVmRun = $("#btn-vm-run");
+  if(btnVmRun) btnVmRun.addEventListener("click", runVM);
+
+  // 源代码改变时不再自动编译，只显示状态提示
+  const srcTextarea = $("#src");
+  if(srcTextarea) {
+    srcTextarea.addEventListener("input", () => {
+      if(srcTextarea.value.trim().length > 0) {
+        setBadge("#status-badge", "run", "已修改");
+        $("#out-errors").textContent = "源代码已修改，请点击\"编译\"按钮进行编译。";
+      }
+    });
+  }
+
+  const api = $("#api-url");
+  if(api && location.protocol === "file:" && api.value.trim().startsWith("/")){
+    api.value = "http://127.0.0.1:5000" + api.value.trim();
+  }
+
+  // 添加交互功能
+  setupTargetCodeInteractions();
+  setupMemoryPanelInteractions();
+
+  // 页面加载后显示初始提示（不再自动编译）
+  setTimeout(() => {
+    if($("#src").value.trim().length === 0) {
+      $("#out-errors").textContent = "PL/0 编译器已就绪。\n1. 输入源代码或点击\"示例\"按钮\n2. 选择优化模式（可选）\n3. 点击\"编译\"按钮开始编译";
+    } else {
+      // 如果有示例代码，只显示提示不自动编译
+      $("#out-errors").textContent = "已加载示例代码。请点击\"编译\"按钮开始编译。";
+    }
+  }, 300);
+});
+</script>
+</body>
+</html>

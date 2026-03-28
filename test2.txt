@@ -1,0 +1,9 @@
+program AddTwo;
+var
+  a, b, s;
+begin
+  read(a);
+  read(b);
+  s := a + b;
+  write(s);
+end.

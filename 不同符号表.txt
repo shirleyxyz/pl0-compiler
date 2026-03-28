@@ -1,0 +1,17 @@
+program StageDiff2;
+const c := 10;
+var a, b;
+
+procedure inc(x);
+var y;
+begin
+    y := x + c;
+    a := y
+end;
+
+begin
+    a := 5;
+    b := 15;
+    call inc(a);
+    write(a, b)
+end.

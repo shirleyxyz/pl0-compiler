@@ -1,0 +1,34 @@
+program Compare;
+var x, y, z, max, min, range;
+begin
+  read(x);
+  read(y);
+  read(z);
+
+  if x > y then
+    if x > z then
+      max := x
+    else
+      max := z
+  else
+    if y > z then
+      max := y
+    else
+      max := z;
+
+  if x < y then
+    if x < z then
+      min := x
+    else
+      min := z
+  else
+    if y < z then
+      min := y
+    else
+      min := z;
+
+  range := max - min;
+
+  write(max);
+  write(range)
+end.

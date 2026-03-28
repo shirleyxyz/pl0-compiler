@@ -1,0 +1,22 @@
+program simple;
+var a, b, c, f;
+
+procedure add;
+var sum;
+begin
+  a := 199;
+  b := a;
+  write(a);
+  write(b);
+  sum := a + b;
+  write(sum)
+end;
+
+begin
+  f := 13;
+  call add;
+  c := 1002;
+  write(f);
+  write(c)
+
+end.

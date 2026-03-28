@@ -1,0 +1,14 @@
+program test;
+const a := 5;
+var x, y;
+procedure p(b);
+begin
+    b := 10;
+end
+begin
+    a := 10;
+    x := p;
+    read(a);
+    call p(x, y);
+    write(p);
+end.
